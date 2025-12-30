@@ -1,0 +1,63 @@
+from flask import Flask, request, render_template_string
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.metrics import accuracy_score, classification_report
+
+app = Flask(__name__)
+
+data = pd.read_csv("emails.csv")
+
+
+data = data[['text', 'label_num']]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    data['text'], data['label_num'], test_size=0.2, random_state=42
+)
+
+vectorizer = TfidfVectorizer(stop_words='english')
+X_train_vec = vectorizer.fit_transform(X_train)
+X_test_vec = vectorizer.transform(X_test)
+
+
+model = MultinomialNB()
+model.fit(X_train_vec, y_train)
+
+
+y_pred = model.predict(X_test_vec)
+print("Accuracy:", accuracy_score(y_test, y_pred))
+print(classification_report(y_test, y_pred))
+
+#html
+html_template = """<!DOCTYPE html>
+<html>
+<head>
+    <title>Email Spam Detection</title>
+</head>
+<body>
+    <h2>Email Spam Detection</h2>
+    <form action="/predict" method="post">
+        <textarea name="email_text" rows="10" cols="50" placeholder="Paste your email text here"></textarea><br><br>
+        <input type="submit" value="Check">
+    </form>
+    {% if prediction %}
+        <h3>Prediction: {{ prediction }}</h3>
+    {% endif %}
+</body>
+</html>"""
+
+@app.route('/', methods=['GET'])
+def home():
+    return render_template_string(html_template)
+
+@app.route('/predict', methods=['POST'])
+def predict():
+    email_text = request.form['email_text']
+    email_vec = vectorizer.transform([email_text])
+    pred = model.predict(email_vec)[0]
+    result = 'SPAM' if pred == 1 else 'HAM'
+    return render_template_string(html_template, prediction=result)
+
+if __name__ == "__main__":
+    app.run(debug=True)
